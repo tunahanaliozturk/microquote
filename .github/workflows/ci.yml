@@ -1,0 +1,125 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  build:
+    name: build and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Verify formatting
+        run: dotnet format --verify-no-changes --no-restore
+
+      # Reads the licence terms of every package in the tree, at every depth, from the restored packages
+      # on disk. A dependency that carries a commercial subscription or a maintenance fee fails the build
+      # instead of arriving quietly.
+      - name: Audit dependency licences
+        run: dotnet run --project tools/MicroQuote.LicenseAudit --configuration Release --no-build -- .
+
+      - name: Unit tests
+        run: dotnet run --project tests/MicroQuote.UnitTests --configuration Release --no-build
+
+  integration:
+    name: integration suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      # Testcontainers starts its own Postgres against the runner's Docker daemon, seeds the same 200,000
+      # rows the published numbers use, and runs both services on real sockets.
+      - name: Integration tests
+        run: dotnet run --project tests/MicroQuote.IntegrationTests --configuration Release
+
+  benchmark-smoke:
+    name: benchmark smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      # A single dry iteration, purely to catch a benchmark that no longer compiles or that throws.
+      # Shared runners are far too noisy to back microsecond-level claims, so the real numbers are
+      # produced on known hardware and committed under docs/benchmark-results. Gating a pull request on
+      # a percentile measured here would produce failures that mean nothing.
+      - name: Benchmarks compile and run
+        run: dotnet run --configuration Release --project benchmarks/MicroQuote.Benchmarks -- --filter '*' --job Dry
+
+  compose:
+    name: docker compose demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      # The quick start in the README is a promise. This runs it.
+      - name: Bring the stack up
+        run: docker compose up -d --build
+
+      - name: Wait for both services
+        run: |
+          for i in $(seq 1 90); do
+            api=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5080/health/ready || true)
+            base=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5081/healthz || true)
+            if [ "$api" = "200" ] && [ "$base" = "200" ]; then echo "both up"; exit 0; fi
+            sleep 2
+          done
+          docker compose logs --tail 100
+          exit 1
+
+      - name: Both services price a quote identically
+        run: |
+          url='/v1/quotes/SKU-0000001?qty=20&region=US'
+          fast=$(curl -s "http://localhost:5080$url" | jq -S 'del(.traceId, .snapshotVersion)')
+          slow=$(curl -s "http://localhost:5081$url" | jq -S 'del(.traceId, .snapshotVersion)')
+          echo "optimized: $fast"
+          echo "baseline : $slow"
+          test "$fast" = "$slow"
+
+      - name: A repeated request is served from the output cache
+        run: |
+          url='http://localhost:5080/v1/quotes/SKU-0000042?qty=5&region=EU'
+          curl -s -o /dev/null "$url"
+          hit=$(curl -si "$url" | grep -i '^x-cache:' | tr -d '\r' | awk '{print $2}')
+          echo "second request: $hit"
+          test "$hit" = "HIT"
+
+      - name: A short load run completes without failures
+        run: dotnet run -c Release --project loadtests/MicroQuote.LoadTests -- http://localhost:5080 500 20 50
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

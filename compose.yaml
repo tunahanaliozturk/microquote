@@ -1,0 +1,74 @@
+name: microquote
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: microquote
+      POSTGRES_PASSWORD: microquote
+      POSTGRES_DB: catalog
+    # Seeded on first boot only. The 200,000 rows take a few seconds and are what every committed
+    # measurement is taken against.
+    volumes:
+      - ./deploy/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./deploy/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U microquote -d catalog"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    ports:
+      - "5432:5432"
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      args:
+        PROJECT: src/MicroQuote.Api/MicroQuote.Api.csproj
+    environment:
+      ConnectionStrings__catalog: "Host=postgres;Database=catalog;Username=microquote;Password=microquote;Maximum Pool Size=64"
+      ASPNETCORE_URLS: "http://+:8080"
+      # Matches the container the published numbers are measured on. Changing this changes the numbers.
+      DOTNET_gcServer: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "5080:8080"
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 8G
+
+  baseline:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      args:
+        PROJECT: src/MicroQuote.Baseline/MicroQuote.Baseline.csproj
+    environment:
+      ConnectionStrings__catalog: "Host=postgres;Database=catalog;Username=microquote;Password=microquote;Maximum Pool Size=64"
+      ASPNETCORE_URLS: "http://+:8080"
+      DOTNET_gcServer: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "5081:8080"
+    # Identical limits to the optimized service. Comparing two services on different budgets would
+    # measure the budget.
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 8G
+
+  # Only needed when the API runs with MicroQuote__OutputCache__Store=Redis, which is the
+  # multiple-instance path. The single-instance numbers are measured without it.
+  redis:
+    image: redis:8-alpine
+    profiles: [redis]
+    ports:
+      - "6379:6379"

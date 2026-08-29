@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Deliberately plain. No OpenAPI, no telemetry, no caching packages: this project is here to be the
+    ordinary way of doing it, and every extra thing added to it would blur what the comparison measures.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="../MicroQuote.Catalog/MicroQuote.Catalog.csproj" />
+  </ItemGroup>
+
+</Project>

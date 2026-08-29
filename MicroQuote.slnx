@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/MicroQuote.Benchmarks/MicroQuote.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/loadtests/">
+    <Project Path="loadtests/MicroQuote.LoadTests/MicroQuote.LoadTests.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/MicroQuote.Api/MicroQuote.Api.csproj" />
+    <Project Path="src/MicroQuote.Baseline/MicroQuote.Baseline.csproj" />
+    <Project Path="src/MicroQuote.Catalog/MicroQuote.Catalog.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MicroQuote.IntegrationTests/MicroQuote.IntegrationTests.csproj" />
+    <Project Path="tests/MicroQuote.UnitTests/MicroQuote.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MicroQuote.LicenseAudit/MicroQuote.LicenseAudit.csproj" />
+  </Folder>
+</Solution>

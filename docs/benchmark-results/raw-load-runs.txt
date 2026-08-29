@@ -1,0 +1,152 @@
+
+##### optimized, repeated keys (10) - cache should answer #####
+Keyspace    10 distinct (sku, qty, region) combinations
+
+Service is up (/health/ready).
+
+Completed          200,000 requests in 40.0s
+Failed             0
+Measured           150,000 requests after warm-up
+Achieved rate      5,000 req/s
+
+Server-side handler duration, from X-Handler-Duration-Us
+  p50          3.0 us
+  p90         13.7 us
+  p99        149.0 us
+  p99.9     3236.8 us
+  max      54664.2 us
+
+Client-observed round trip, includes the network
+  p50        5.328 ms
+  p90       13.849 ms
+  p99       55.332 ms
+  p99.9     80.480 ms
+  max       82.847 ms
+
+Output cache       100.0% hit (149,940 hit, 60 miss)
+
+##### optimized, distinct keys (50000) - cache defeated #####
+Keyspace    50000 distinct (sku, qty, region) combinations
+
+Service is up (/health/ready).
+
+Completed          200,000 requests in 40.0s
+Failed             0
+Measured           150,000 requests after warm-up
+Achieved rate      5,000 req/s
+
+Server-side handler duration, from X-Handler-Duration-Us
+  p50          8.8 us
+  p90         30.7 us
+  p99        674.1 us
+  p99.9     9447.2 us
+  max      58256.6 us
+
+Client-observed round trip, includes the network
+  p50       25.462 ms
+  p90       76.733 ms
+  p99      153.754 ms
+  p99.9    167.436 ms
+  max      170.162 ms
+
+Output cache       0.0% hit (0 hit, 150,000 miss)
+
+##### baseline, repeated keys (10) - no cache exists #####
+Target      http://localhost:5081
+Rate        5,000 req/s for 40s (10s warm-up, excluded)
+Keyspace    10 distinct (sku, qty, region) combinations
+
+Service is up (/healthz).
+
+Completed          200,000 requests in 40.0s
+Failed             0
+Measured           150,000 requests after warm-up
+Achieved rate      5,000 req/s
+
+Server-side handler duration, from X-Handler-Duration-Us
+  p50      62919.6 us
+  p90      81655.6 us
+  p99      91298.8 us
+  p99.9    99760.3 us
+  max     115103.9 us
+
+Client-observed round trip, includes the network
+  p50      110.604 ms
+  p90      231.398 ms
+  p99      268.453 ms
+  p99.9    298.052 ms
+  max      306.027 ms
+
+##### baseline, distinct keys (50000) #####
+Target      http://localhost:5081
+Rate        5,000 req/s for 40s (10s warm-up, excluded)
+Keyspace    50000 distinct (sku, qty, region) combinations
+
+Service is up (/healthz).
+
+Completed          200,000 requests in 40.0s
+Failed             0
+Measured           150,000 requests after warm-up
+Achieved rate      5,000 req/s
+
+Server-side handler duration, from X-Handler-Duration-Us
+  p50      61823.8 us
+  p90      82427.1 us
+  p99      94474.5 us
+  p99.9    99284.3 us
+  max     117433.7 us
+
+Client-observed round trip, includes the network
+  p50      105.377 ms
+  p90      227.462 ms
+  p99      266.895 ms
+  p99.9    288.593 ms
+  max      296.018 ms
+
+##### baseline, 500 req/s, distinct keys - below saturation #####
+Keyspace    50000 distinct (sku, qty, region) combinations
+
+Service is up (/healthz).
+
+Completed          20,000 requests in 40.0s
+Failed             0
+Measured           15,000 requests after warm-up
+Achieved rate      500 req/s
+
+Server-side handler duration, from X-Handler-Duration-Us
+  p50       1574.8 us
+  p90       7044.1 us
+  p99      10344.3 us
+  p99.9    12702.6 us
+  max      15373.1 us
+
+Client-observed round trip, includes the network
+  p50        9.140 ms
+  p90       17.169 ms
+  p99       22.226 ms
+  p99.9     24.893 ms
+  max       29.197 ms
+
+##### optimized, 20000 req/s, distinct keys - headroom probe #####
+Service is up (/health/ready).
+
+Completed          310,295 requests in 53.8s
+Failed             489,705
+Measured           243,952 requests after warm-up
+Achieved rate      8,132 req/s
+
+Server-side handler duration, from X-Handler-Duration-Us
+  p50          8.9 us
+  p90         37.8 us
+  p99        343.5 us
+  p99.9    37317.6 us
+  max     161336.2 us
+
+Client-observed round trip, includes the network
+  p50     9304.684 ms
+  p90    12375.206 ms
+  p99    13312.022 ms
+  p99.9  13487.512 ms
+  max    13537.111 ms
+
+Output cache       37.4% hit (91,313 hit, 152,639 miss)

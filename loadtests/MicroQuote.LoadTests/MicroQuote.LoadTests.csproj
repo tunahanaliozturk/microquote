@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!--
+    No package references and no project references. A load generator that shares code with the service it
+    measures can accidentally measure the shared code instead of the service.
+  -->
+
+</Project>
