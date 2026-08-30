@@ -150,3 +150,80 @@ Client-observed round trip, includes the network
   max    13537.111 ms
 
 Output cache       37.4% hit (91,313 hit, 152,639 miss)
+
+############################################################
+# Re-measured 2026-08-29 after adding the exception handler,
+# the OpenAPI transformer and the host-free cache key.
+############################################################
+
+##### optimized, repeated keys (10) #####
+Service is up (/health/ready).
+
+Completed          200,000 requests in 40.0s
+Failed             0
+Measured           150,000 requests after warm-up
+Achieved rate      5,000 req/s
+
+Server-side handler duration, from X-Handler-Duration-Us
+  p50          5.0 us
+  p90         18.7 us
+  p99        110.2 us
+  p99.9     1925.1 us
+  max      78167.4 us
+
+Client-observed round trip, includes the network
+  p50        1.916 ms
+  p90        5.955 ms
+  p99       75.630 ms
+  p99.9     96.801 ms
+  max      115.198 ms
+
+Output cache       100.0% hit (149,938 hit, 62 miss)
+
+##### optimized, distinct keys (50000) #####
+Service is up (/health/ready).
+
+Completed          200,000 requests in 40.0s
+Failed             0
+Measured           150,000 requests after warm-up
+Achieved rate      5,000 req/s
+
+Server-side handler duration, from X-Handler-Duration-Us
+  p50          9.9 us
+  p90         38.9 us
+  p99        811.4 us
+  p99.9    11992.8 us
+  max      61158.6 us
+
+Client-observed round trip, includes the network
+  p50       16.043 ms
+  p90       88.121 ms
+  p99      179.995 ms
+  p99.9    188.722 ms
+  max      193.091 ms
+
+Output cache       0.0% hit (0 hit, 150,000 miss)
+
+##### baseline, 500 req/s, distinct keys #####
+Keyspace    50000 distinct (sku, qty, region) combinations
+
+Service is up (/healthz).
+
+Completed          20,000 requests in 40.0s
+Failed             0
+Measured           15,000 requests after warm-up
+Achieved rate      500 req/s
+
+Server-side handler duration, from X-Handler-Duration-Us
+  p50       2624.1 us
+  p90       9481.4 us
+  p99      13657.6 us
+  p99.9    17935.0 us
+  max      20809.4 us
+
+Client-observed round trip, includes the network
+  p50       14.306 ms
+  p90       25.495 ms
+  p99       35.699 ms
+  p99.9     37.881 ms
+  max       45.664 ms

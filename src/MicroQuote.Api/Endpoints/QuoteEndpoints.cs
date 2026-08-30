@@ -47,19 +47,71 @@ public static class QuoteEndpoints
         routes.MapGet("/v1/quotes/{sku}", GetQuoteAsync)
             .CacheOutput(CachePolicy)
             .WithName("GetQuote")
-            .WithTags("Quotes");
+            .WithTags("Quotes")
+            .WithDocumentation(
+                "Price a quantity of a product for a region",
+                "Answers from an in-memory catalog snapshot, refreshed every 15 seconds. Read-your-writes "
+                + "is not offered: a price corrected in the database becomes visible within one refresh "
+                + "interval, or immediately after a catalog reload. All money is an integer count of "
+                + "cents and all rates are basis points, so results are exact and reproducible.")
+            .Produces<Quote>(StatusCodes.Status200OK, "application/json")
+            .Produces<ApiError>(StatusCodes.Status400BadRequest, "application/json")
+            .Produces<ApiError>(StatusCodes.Status404NotFound, "application/json")
+            .Produces<ApiError>(StatusCodes.Status503ServiceUnavailable, "application/json");
 
         routes.MapGet("/healthz", static () => Results.Ok())
             .WithName("Liveness")
-            .WithTags("Health");
+            .WithTags("Health")
+            .WithDocumentation(
+                "Liveness",
+                "Returns 200 while the process is running. Deliberately checks no dependency: a slow "
+                + "database must never fail liveness, because that turns a transient outage into a "
+                + "restart loop.")
+            .Produces(StatusCodes.Status200OK);
 
         routes.MapGet("/health/ready", GetReadinessAsync)
             .WithName("Readiness")
-            .WithTags("Health");
+            .WithTags("Health")
+            .WithDocumentation(
+                "Readiness",
+                "Returns 200 once at least one catalog load has succeeded, and 503 before that. Reflects "
+                + "'has ever loaded' rather than 'loaded recently', so a transient database outage does "
+                + "not pull a healthy instance serving a slightly stale catalog out of rotation.")
+            .Produces<ReadinessResponse>(StatusCodes.Status200OK, "application/json")
+            .Produces<ReadinessResponse>(StatusCodes.Status503ServiceUnavailable, "application/json");
 
         routes.MapPost("/internal/catalog/reload", ReloadAsync)
             .WithName("ReloadCatalog")
-            .WithTags("Catalog");
+            .WithTags("Catalog")
+            .WithDocumentation(
+                "Rebuild the catalog snapshot now",
+                "Blocks until a new snapshot is built and published, then evicts the output cache. "
+                + "Concurrent calls are coalesced so two scans never run at once. The response reports "
+                + "both the previous and the new version, so a caller can confirm a swap actually "
+                + "happened rather than silently doing nothing.")
+            .Produces<ReloadResponse>(StatusCodes.Status200OK, "application/json");
+
+        return routes;
+    }
+
+    /// <summary>
+    /// Maps an endpoint that always throws, so the unhandled-error contract can be exercised.
+    /// </summary>
+    /// <remarks>
+    /// Behind a configuration flag and off by default. Every other error response in this API is asserted
+    /// by a test; without something that genuinely throws, the one path that matters most when it is hit
+    /// would be the only one nobody had ever run.
+    /// </remarks>
+    /// <param name="routes">Route builder.</param>
+    public static IEndpointRouteBuilder MapFaultEndpoint(this IEndpointRouteBuilder routes)
+    {
+        ArgumentNullException.ThrowIfNull(routes);
+
+        routes.MapGet("/internal/fault", static IResult () =>
+                throw new InvalidOperationException("Deliberate fault, for exercising the error contract."))
+            .WithName("Fault")
+            .WithTags("Catalog")
+            .ExcludeFromDescription();
 
         return routes;
     }

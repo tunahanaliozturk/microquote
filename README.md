@@ -35,11 +35,15 @@ from a header both services emit, so both are on the same clock:
 
 | Service | Rate | p50 | p99 |
 | --- | ---: | ---: | ---: |
-| Optimized, cache defeated | 5,000/s | **8.8 µs** | 674 µs |
-| Optimized, repeated keys | 5,000/s | **3.0 µs** | 149 µs |
-| Baseline, below saturation | 500/s | 1,575 µs | 10.3 ms |
+| Optimized, cache defeated | 5,000/s | **9.9 µs** | 811 µs |
+| Optimized, repeated keys | 5,000/s | **5.0 µs** | 110 µs |
+| Baseline, below saturation | 500/s | 2,624 µs | 13.7 ms |
 
-At ten times the request rate the optimized service's p50 is about 180 times lower.
+At ten times the request rate the optimized service's p50 is about 265 times lower.
+
+These are one run each on a laptop, and repeats move by a few microseconds either way. The gap is three
+orders of magnitude, so the noise does not change the conclusion, but the individual digits should not be
+read as precise.
 
 **What is deliberately not claimed.** There is no throughput ceiling here. The load generator runs on the
 same machine and falls over around 8,000 requests per second while the service's own handler time stays
@@ -179,9 +183,15 @@ and there is no rounding drift to explain away. Shares round half away from zero
 quietly favours the customer on every line and only becomes visible when someone reconciles a month of
 invoices.
 
-Beyond that: 38 unit tests and 39 integration tests against a real Postgres, covering tier boundaries,
-concurrent snapshot swaps, cache eviction on reload, coalesced concurrent reloads, and the input validation
-that keeps a caller-controlled SKU out of a dictionary key and a log line before it is checked.
+Every error is the same JSON shape carrying a trace id, including an unhandled one: a bug produces a
+structured 500 a caller can quote in a ticket, not a bare empty body. The exception itself is logged and
+never returned, because a stack trace tells an attacker the framework version and the file layout and
+tells a legitimate caller nothing they can act on.
+
+Beyond that: 38 unit tests and 47 integration tests against real Postgres and real Redis, covering tier
+boundaries, concurrent snapshot swaps, cache eviction on reload, coalesced concurrent reloads, cross-instance
+cache coherence, the published OpenAPI contract, and the input validation that keeps a caller-controlled
+SKU out of a dictionary key and a log line before it is checked.
 
 ## Running it
 
@@ -195,9 +205,17 @@ dotnet run --project tools/MicroQuote.LicenseAudit -- .             # the depend
 ```
 
 The Redis-backed output cache, for keeping hits coherent across several instances, is behind
-`MicroQuote__OutputCache__Store=Redis` and a compose profile. The numbers above are single-instance and
-measured with the in-memory store, because putting a network round trip on a path with a microsecond
-budget is a different trade and should be measured as one.
+`MicroQuote__OutputCache__Store=Redis` and a compose profile, and is covered by
+[a suite that runs two instances against one Redis](tests/MicroQuote.IntegrationTests/RedisOutputCacheTests.cs).
+That suite found a real bug: the default cache key includes the host, which is harmless in process and
+quietly fatal with a shared store, because instances reached on different addresses write separate entries
+for the same question and never see each other's.
+
+The numbers above are single-instance and measured with the in-memory store, because putting a network
+round trip on a path with a microsecond budget is a different trade and should be measured as one.
+
+[`docs/operations.md`](docs/operations.md) covers the metrics, the alerts worth having, what each failure
+mode does, and every configuration knob. [`MicroQuote.http`](MicroQuote.http) walks the whole API by hand.
 
 ## Dependency licences
 
@@ -205,15 +223,15 @@ Every package in the tree, at every depth, is permissively licensed, and the bui
 assumes:
 
 ```
-Checking 80 packages against 12 allowed licences.
+Checking 81 packages against 12 allowed licences.
 
-    59  MIT
+    60  MIT
     16  Apache-2.0
      2  MIT (file)
      2  PostgreSQL
      1  BSD-3-Clause
 
-All 80 packages are permissively licensed.
+All 81 packages are permissively licensed.
 ```
 
 This runs in CI. It exists because terms live in a file inside the package rather than anywhere a build
@@ -227,6 +245,9 @@ maintenance-fee demand that nothing in the build mentioned. Reasoning in
 - [2. The hot path writes its own response](docs/adr/0002-hand-written-hot-path.md)
 - [3. The load generator is written by hand](docs/adr/0003-hand-written-load-generator.md)
 - [4. Permissive dependencies only, checked by the build](docs/adr/0004-permissive-dependencies-only.md)
+
+Operational detail is in [`docs/operations.md`](docs/operations.md); release history in
+[`CHANGELOG.md`](CHANGELOG.md).
 
 ## What this is not
 

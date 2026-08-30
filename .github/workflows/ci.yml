@@ -53,8 +53,10 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Testcontainers starts its own Postgres against the runner's Docker daemon, seeds the same 200,000
-      # rows the published numbers use, and runs both services on real sockets.
+      # Testcontainers starts its own Postgres and Redis against the runner's Docker daemon, seeds the
+      # same 200,000 rows the published numbers use, and runs both services on real sockets. The Redis
+      # suite runs two API instances against one store, because cache coherence between processes cannot
+      # be asserted from a single process.
       - name: Integration tests
         run: dotnet run --project tests/MicroQuote.IntegrationTests --configuration Release
 
@@ -108,6 +110,12 @@ jobs:
           echo "optimized: $fast"
           echo "baseline : $slow"
           test "$fast" = "$slow"
+
+      - name: The OpenAPI contract documents the quote endpoint
+        run: |
+          doc=$(curl -sf http://localhost:5080/openapi/v1.json)
+          echo "$doc" | jq -e '.paths["/v1/quotes/{sku}"].get.parameters | length == 3' > /dev/null
+          echo "$doc" | jq -r '.paths["/v1/quotes/{sku}"].get.parameters[].name'
 
       - name: A repeated request is served from the output cache
         run: |

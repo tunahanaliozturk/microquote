@@ -125,6 +125,10 @@ public sealed class CatalogFixture : IAsyncLifetime
             // Long enough that no test races an automatic refresh it did not ask for. The refresh path
             // itself is exercised by calling the reload endpoint, which runs exactly the same code.
             ["MicroQuote:Catalog:Interval"] = "01:00:00",
+
+            // Something has to actually throw for the unhandled-error contract to be asserted rather
+            // than assumed.
+            ["MicroQuote:EnableFaultEndpoint"] = "true",
         });
     }
 

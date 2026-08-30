@@ -42,7 +42,7 @@ line of what it found.
 
 ## Consequences
 
-- 80 packages, every one permissive, and it stays that way without anyone remembering to look.
+- 81 packages, every one permissive, and it stays that way without anyone remembering to look.
 - The audit is offline. Everything it reads is on disk after a restore, so it behaves the same in CI as
   behind a proxy that blocks nuget.org.
 - The allow list is a small set of SPDX identifiers in the tool itself. Adding one is a code change with a

@@ -60,9 +60,14 @@ public static class MicroQuoteApiHost
         builder.Services.ConfigureHttpJsonOptions(options =>
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, QuoteJsonContext.Default));
 
+        builder.Services.AddExceptionHandler<UnhandledExceptionHandler>();
+
         AddOutputCache(builder);
 
-        builder.Services.AddOpenApi();
+        // The hand-written handler declares no parameters, so a transformer supplies them. Without it
+        // the document would describe an endpoint that appears to take nothing.
+        builder.Services.AddOpenApi(options =>
+            options.AddOperationTransformer<QuoteOperationTransformer>());
 
         builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics => metrics
@@ -80,6 +85,10 @@ public static class MicroQuoteApiHost
 
         WebApplication app = builder.Build();
 
+        // Outermost, so it catches anything the rest of the pipeline throws. It writes the same error
+        // shape every other failure uses, with the trace id, rather than a bare 500 with an empty body.
+        app.UseExceptionHandler(static _ => { });
+
         // Order matters. Both observability middlewares sit outside the cache: from there they can
         // tell a cached response from a computed one, and their headers are written per response
         // rather than captured into the cached copy and replayed forever.
@@ -87,12 +96,16 @@ public static class MicroQuoteApiHost
         app.UseOutputCacheObservability();
         app.UseOutputCache();
 
-        if (app.Environment.IsDevelopment())
-        {
-            app.MapOpenApi();
-        }
+        // Served in every environment, not just development. The contract is part of what this service
+        // offers, and a document that only exists on a developer's machine is not a contract.
+        app.MapOpenApi();
 
         app.MapQuoteEndpoints();
+
+        if (builder.Configuration.GetValue("MicroQuote:EnableFaultEndpoint", defaultValue: false))
+        {
+            app.MapFaultEndpoint();
+        }
 
         return app;
     }
@@ -101,30 +114,32 @@ public static class MicroQuoteApiHost
     {
         string store = builder.Configuration["MicroQuote:OutputCache:Store"] ?? "InMemory";
 
-        void Configure(Microsoft.AspNetCore.OutputCaching.OutputCacheOptions options) =>
+        builder.Services.AddOutputCache(options =>
             options.AddPolicy(QuoteEndpoints.CachePolicy, policy => policy
                 .Expire(TimeSpan.FromSeconds(5))
                 .SetVaryByRouteValue("sku")
                 .SetVaryByQuery("qty", "region")
-                .Tag(QuoteEndpoints.CacheTag));
 
-        if (string.Equals(store, "Redis", StringComparison.OrdinalIgnoreCase))
+                // A quote is a pure function of sku, quantity and region. The default cache key also
+                // includes the host, which is harmless with an in-process cache and quietly fatal with a
+                // shared one: two instances reached on different ports write two entries for the same
+                // question and neither ever sees the other's. Nothing about the answer depends on which
+                // address the caller used, so the host is dropped from the key.
+                .SetVaryByHost(false)
+                .Tag(QuoteEndpoints.CacheTag)));
+
+        if (!string.Equals(store, "Redis", StringComparison.OrdinalIgnoreCase))
         {
-            // Behind a switch rather than on by default. Redis makes hits coherent across instances, which
-            // is what a horizontally scaled deployment needs, but it also puts a network round trip on a
-            // path whose whole budget is a fraction of a millisecond. The single-instance numbers this
-            // project reports are measured with the in-memory store, and the README says so.
-            builder.Services.AddStackExchangeRedisOutputCache(options =>
-            {
-                options.Configuration = builder.Configuration.GetConnectionString("redis")
-                    ?? throw new InvalidOperationException(
-                        "Connection string 'redis' is required when the output cache store is Redis.");
-            });
-
-            builder.Services.AddOutputCache(Configure);
             return;
         }
 
-        builder.Services.AddOutputCache(Configure);
+        // Registered after AddOutputCache, and the order is load-bearing. AddOutputCache installs the
+        // in-memory store with TryAdd, so registering Redis first leaves that call a no-op and every
+        // instance quietly keeps its own private cache. The symptom is not an error: it is a hit ratio
+        // that silently halves when a second instance appears, which is why there is a test for it.
+        builder.Services.AddStackExchangeRedisOutputCache(options =>
+            options.Configuration = builder.Configuration.GetConnectionString("redis")
+                ?? throw new InvalidOperationException(
+                    "Connection string 'redis' is required when the output cache store is Redis."));
     }
 }

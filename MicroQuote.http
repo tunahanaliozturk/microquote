@@ -1,0 +1,53 @@
+# Manual exploration. Works in VS Code (REST Client), Visual Studio and Rider.
+# Start the stack first: docker compose up -d --build
+
+@api = http://localhost:5080
+@baseline = http://localhost:5081
+
+### A normal quote. Note X-Handler-Duration-Us and X-Cache on the response.
+GET {{api}}/v1/quotes/SKU-0000001?qty=20&region=US
+
+### The same request again, within the 5 second TTL. X-Cache should now say HIT.
+GET {{api}}/v1/quotes/SKU-0000001?qty=20&region=US
+
+### Region is accepted in any casing and echoed back canonically as APAC.
+GET {{api}}/v1/quotes/SKU-0000001?qty=20&region=apac
+
+### Crossing a discount tier. Every third SKU has no schedule at all; this one does.
+GET {{api}}/v1/quotes/SKU-0000002?qty=9&region=US
+
+### One more unit, one tier up. Compare quantityTierDiscountBp with the response above.
+GET {{api}}/v1/quotes/SKU-0000002?qty=10&region=US
+
+### Out of stock in APAC, and still a priced answer: availableUnits 0, HTTP 200.
+GET {{api}}/v1/quotes/SKU-0000003?qty=1&region=APAC
+
+### Unknown product. A structured 404 carrying a traceId, never a bare empty body.
+GET {{api}}/v1/quotes/SKU-9999999?qty=1&region=US
+
+### Zero units is a validation error, and the problem type names the offending field.
+GET {{api}}/v1/quotes/SKU-0000001?qty=0&region=US
+
+### An unknown region, same treatment.
+GET {{api}}/v1/quotes/SKU-0000001?qty=1&region=UK
+
+### A SKU outside the allowed character set, refused before it reaches a lookup or a log line.
+GET {{api}}/v1/quotes/SKU_0000001?qty=1&region=US
+
+### The same request against the naive baseline. Identical prices, no X-Cache header.
+GET {{baseline}}/v1/quotes/SKU-0000001?qty=20&region=US
+
+### Rebuild the snapshot now. Reports previousVersion and newVersion, and evicts the cache.
+POST {{api}}/internal/catalog/reload
+
+### After the reload the cached entry is gone, so this is a MISS again.
+GET {{api}}/v1/quotes/SKU-0000001?qty=20&region=US
+
+### Readiness, with the snapshot version, its age and the product count.
+GET {{api}}/health/ready
+
+### Liveness. Checks no dependency on purpose.
+GET {{api}}/healthz
+
+### The contract.
+GET {{api}}/openapi/v1.json
